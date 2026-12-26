@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if page.title %}{{ page.title | escape }} | {% endif %}{{ site.title }}</title>
+<meta name="description" content="{{ page.summary | default: site.description | escape }}">
+<meta name="color-scheme" content="light dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap">
+<link rel="stylesheet" href="{{ '/style.css' | relative_url }}">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<div class="bar"><nav class="wrap" aria-label="Main">
+<a class="brand" href="{{ '/' | relative_url }}">NetSec Journal</a>
+<a href="{{ '/' | relative_url }}#posts">Posts</a>
+<a href="{{ '/about/' | relative_url }}">About</a>
+</nav></div>
+<main id="content">
+{{ content }}
+</main>
+<footer><div class="wrap"><p>Written by Imam. No client data is published here.</p><p><a href="https://github.com/netsecjournal">GitHub</a></p></div></footer>
+</body>
+</html>
