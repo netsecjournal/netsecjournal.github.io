@@ -49,3 +49,5 @@ th{color:var(--soft);font-weight:600}
 figure{margin:20px 0;overflow-x:auto}
 figcaption{color:var(--soft);font-size:.95rem}
 .topo{width:100%;min-width:520px;color:var(--ink)}.topo .hot{fill:#f2b632;stroke:#f2b632}.topo .on{fill:#14212b}
+figure img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:4px;margin-bottom:8px}
+@media(max-width:700px){figure img.wide{max-width:none;width:760px}}
