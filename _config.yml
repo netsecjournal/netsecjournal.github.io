@@ -1,0 +1,11 @@
+title: NetSec Journal
+description: Lab notes and hands-on experience with firewalls, NAC and networks.
+url: https://netsecjournal.github.io
+lang: en
+timezone: Asia/Jakarta
+permalink: /:title/
+markdown: kramdown
+defaults:
+  - scope: {path: "", type: posts}
+    values: {layout: post}
+exclude: [README.md]

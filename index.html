@@ -1,0 +1,35 @@
+---
+layout: default
+---
+<section class="hero"><div class="wrap">
+<div>
+<h1>Notes from a network security lab</h1>
+<p>What I set up, where it got stuck, and how I fixed it.</p>
+</div>
+<svg viewBox="0 0 360 240" role="img" aria-label="Topology: the internet, a firewall, then three network segments" fill="none" stroke="currentColor" stroke-width="3">
+<path d="M58 120H150M210 120h50V44h32M260 120h32M260 120v76h32"/>
+<circle cx="34" cy="120" r="22"/><path d="M12 120h44M34 98c-14 14-14 30 0 44M34 98c14 14 14 30 0 44"/>
+<rect class="fw" x="150" y="84" width="60" height="72" rx="4"/><path class="brick" d="M150 108h60M150 132h60M180 84v24M168 108v24M192 108v24M180 132v24"/>
+<rect x="292" y="24" width="56" height="40" rx="4"/><rect x="292" y="100" width="56" height="40" rx="4"/><rect x="292" y="176" width="56" height="40" rx="4"/>
+</svg>
+</div></section>
+<section class="wrap" id="posts">
+<h2>Posts</h2>
+{% if site.posts.size > 0 %}
+<div class="tools"><label for="q">Search posts</label><input id="q" type="search" placeholder="For example, ClearPass"></div>
+<ul class="posts">
+{% for p in site.posts %}<li data-text="{{ p.title | append: ' ' | append: p.summary | append: ' ' | append: p.topic | downcase | escape }}">
+<p class="meta"><time datetime="{{ p.date | date: '%Y-%m-%d' }}">{{ p.date | date: '%-d %b %Y' }}</time><span class="tag">{{ p.topic }}</span></p>
+<h3><a href="{{ p.url | relative_url }}">{{ p.title }}</a></h3>
+<p>{{ p.summary }}</p>
+</li>{% endfor %}
+</ul>
+<p id="none" hidden>No posts match. Try another word.</p>
+{% else %}
+<p>The first post is being written.</p>
+{% endif %}
+</section>
+{% if site.posts.size > 0 %}<script>
+const q=document.getElementById('q'),items=[...document.querySelectorAll('.posts li')];
+q.addEventListener('input',()=>{let n=0;const s=q.value.trim().toLowerCase();items.forEach(i=>{i.hidden=!i.dataset.text.includes(s);if(!i.hidden)n++});document.getElementById('none').hidden=n>0});
+</script>{% endif %}
