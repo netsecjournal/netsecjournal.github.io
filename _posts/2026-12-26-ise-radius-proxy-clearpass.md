@@ -88,6 +88,11 @@ Both options need these four objects:
 3. **RADIUS server sequence:** `PROXY_CPPM`, containing ClearPass, with remote accounting on.
 4. **Policy set:** `PROXY_TO_CPPM`, placed above Default. The condition is Network Access Protocol equals RADIUS, and it uses the sequence instead of an allowed protocols list.
 
+<figure>
+<a href="/images/ise-policy-set.png"><img class="wide" src="/images/ise-policy-set.png" alt="ISE policy sets with PROXY_TO_CPPM above Default, using the server sequence PROXY_CPPM"></a>
+<figcaption>The policy set sits above Default and points to the server sequence.</figcaption>
+</figure>
+
 ## ClearPass: accept requests from ISE
 
 Add ISE as a network device. The switch doesn't need to be added, because the packets come from ISE.
@@ -95,6 +100,11 @@ Add ISE as a network device. The switch doesn't need to be added, because the pa
 Then create an 802.1X Wired service with EAP-MD5 allowed and the local user database as its source. I used two local users: `user` with the Employee role, and `contractor` with the Contractor role.
 
 **The service rule was the part that caught me out.** For a proxied request, `Connection:NAD-IP-Address` holds the address of the switch, not of ISE. My rule matches either address.
+
+<figure>
+<a href="/images/clearpass-service-rule.png"><img class="wide" src="/images/clearpass-service-rule.png" alt="ClearPass service rule matching any of two NAD-IP-Address values"></a>
+<figcaption>The service matches either address. I covered the real values with labels.</figcaption>
+</figure>
 
 ## Option 1: ClearPass sends the VLAN and SGT
 
@@ -109,11 +119,23 @@ The enforcement profile for employees returns:
 
 In ISE's default list, SGT 4 is Employees and SGT 5 is Contractors. On ISE, leave "continue to Authorization Policy" off so the reply passes through untouched.
 
+<figure>
+<a href="/images/ise-result-option-1.png"><img src="/images/ise-result-option-1.png" alt="ISE live log result showing VLAN 20 and cts:security-group-tag=0004-00"></a>
+<figcaption>The ISE live log for option 1: VLAN 20 and the SGT, exactly as ClearPass sent them.</figcaption>
+</figure>
+
 ## Option 2: ISE decides from a group label
 
 ClearPass now returns only a label, such as `group=EMPLOYEE`, in a Cisco-AVPair. It sends no VLAN and no SGT.
 
-On ISE, open the server sequence's Advanced Attribute Settings and turn on "On Access-Accept, continue to Authorization Policy". Then add the rules:
+On ISE, open the server sequence's Advanced Attribute Settings and turn on "On Access-Accept, continue to Authorization Policy".
+
+<figure>
+<a href="/images/ise-continue-to-authorization.png"><img src="/images/ise-continue-to-authorization.png" alt="ISE option On Access-Accept, continue to Authorization Policy, ticked"></a>
+<figcaption>This checkbox is the main difference between the two options on ISE.</figcaption>
+</figure>
+
+Then add the rules:
 
 | If cisco-av-pair equals | VLAN | SGT |
 |---|---|---|
@@ -121,12 +143,37 @@ On ISE, open the server sequence's Advanced Attribute Settings and turn on "On A
 | `group=CONTRACTOR` | 30 | Contractors |
 | anything else | Deny | None |
 
+<figure>
+<a href="/images/ise-authorization-rules.png"><img class="wide" src="/images/ise-authorization-rules.png" alt="ISE authorization policy with rules CLASS-EMPLOYEE, CLASS-CONTRACTOR and Default"></a>
+<figcaption>The rules in ISE. The hit counts were still zero when I took this screenshot.</figcaption>
+</figure>
+
 ## Results
 
 | Test | Option 1 | Option 2 |
 |---|---|---|
 | `user` | Authorized, VLAN 20 | Authorized, VLAN 20 |
 | `contractor` | Rejected, no rule for the role | Authorized, VLAN 30 |
+
+<figure>
+<a href="/images/clearpass-access-tracker.png"><img class="wide" src="/images/clearpass-access-tracker.png" alt="ClearPass Access Tracker listing accepted requests for user and rejected requests for contractor"></a>
+<figcaption>Option 1 in ClearPass Access Tracker: user accepted, contractor rejected.</figcaption>
+</figure>
+
+<figure>
+<a href="/images/switch-user-vlan-20.png"><img src="/images/switch-user-vlan-20.png" alt="Switch output showing user authorized with VLAN 20"></a>
+<figcaption>Option 1 on the switch: user is authorized in VLAN 20.</figcaption>
+</figure>
+
+<figure>
+<a href="/images/ise-live-log-option-2.png"><img class="wide" src="/images/ise-live-log-option-2.png" alt="ISE live log showing AUTHZ-CONTRACTOR and AUTHZ-EMPLOYEE-VLAN20 profiles"></a>
+<figcaption>Option 2 in the ISE live log: the top three rows now show an authorization profile.</figcaption>
+</figure>
+
+<figure>
+<a href="/images/switch-contractor-vlan-30.png"><img src="/images/switch-contractor-vlan-30.png" alt="Switch output showing contractor authorized with VLAN 30"></a>
+<figcaption>Option 2 on the switch: contractor is authorized in VLAN 30.</figcaption>
+</figure>
 
 The contractor rejection in option 1 was expected, because I had only written a rule for employees.
 
