@@ -35,3 +35,7 @@ Client names and network details are left out on purpose.
 ## Education
 
 Bachelor's degree in Information Systems, Universitas Nusa Mandiri, 2023
+
+## Contact
+
+Connect with me on [LinkedIn](https://www.linkedin.com/in/achmad-imam-faozan-744193402/).
