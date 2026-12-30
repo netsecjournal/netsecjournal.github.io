@@ -2,6 +2,8 @@
 title: Using Cisco ISE as a RADIUS proxy to Aruba ClearPass
 summary: The switch only knows ISE, and ClearPass checks the identity. I tested 802.1X with two ways to hand out the VLAN and SGT, then added MAB for printers.
 topic: NAC
+image: /images/preview/ise-radius-proxy-clearpass.png
+image_alt: "Using Cisco ISE as a RADIUS proxy to Aruba ClearPass. Diagram: switch to Cisco ISE to ClearPass."
 date: 2026-12-26 12:00:00 +0700
 ---
 

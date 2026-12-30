@@ -2,6 +2,8 @@
 title: Migrating a Palo Alto firewall as-is into existing Panorama templates
 summary: New hardware, same design. The steps I followed, and the seven problems I hit on the way.
 topic: Firewall
+image: /images/preview/palo-alto-panorama-as-is-migration.png
+image_alt: "Migrating a Palo Alto firewall as-is into existing Panorama templates. Diagram: old firewall to new firewall, managed by Panorama."
 date: 2026-12-26 18:50:00 +0700
 ---
 
