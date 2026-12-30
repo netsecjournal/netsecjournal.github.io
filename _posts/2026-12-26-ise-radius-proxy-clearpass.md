@@ -1,6 +1,6 @@
 ---
 title: Using Cisco ISE as a RADIUS proxy to Aruba ClearPass
-summary: The switch only knows ISE, and ClearPass checks the user. I tested two ways to hand out the VLAN and SGT.
+summary: The switch only knows ISE, and ClearPass checks the identity. I tested 802.1X with two ways to hand out the VLAN and SGT, then added MAB for printers.
 topic: NAC
 date: 2026-12-26 12:00:00 +0700
 ---
@@ -11,6 +11,10 @@ I tested two designs:
 
 - **Option 1, pass-through:** ClearPass sends the VLAN and SGT. ISE forwards them unchanged.
 - **Option 2, authorization on ISE:** ClearPass checks the user and returns a group label. ISE turns the label into a VLAN and SGT.
+
+I then added MAC authentication to option 2, for devices that can't do 802.1X.
+
+*Updated 30 December 2026: added the [MAB section](#adding-mab-for-devices-without-8021x) and corrected the ClearPass service rule.*
 
 ## Lab setup
 
@@ -99,11 +103,11 @@ Add ISE as a network device. The switch doesn't need to be added, because the pa
 
 Then create an 802.1X Wired service with EAP-MD5 allowed and the local user database as its source. I used two local users: `user` with the Employee role, and `contractor` with the Contractor role.
 
-**The service rule was the part that caught me out.** For a proxied request, `Connection:NAD-IP-Address` holds the address of the switch, not of ISE. My rule matches either address.
+**The service rule was the part that caught me out.** For a proxied request, `Connection:NAD-IP-Address` holds the address of the switch, not of ISE. So the rule matches `Connection:Src-IP-Address`, the address the packet really came from. That is always ISE, and new switches only have to be added there.
 
 <figure>
-<a href="/images/clearpass-service-rule.png"><img class="wide" src="/images/clearpass-service-rule.png" alt="ClearPass service rule matching any of two NAD-IP-Address values"></a>
-<figcaption>The service matches either address. I covered the real values with labels.</figcaption>
+<a href="/images/clearpass-service-rule.png"><img class="wide" src="/images/clearpass-service-rule.png" alt="ClearPass service rule matching Src-IP-Address equals the ISE address"></a>
+<figcaption>One condition: the source address is ISE. I covered the real value with a label.</figcaption>
 </figure>
 
 ## Option 1: ClearPass sends the VLAN and SGT
@@ -148,7 +152,7 @@ Then add the rules:
 <figcaption>The rules in ISE. The hit counts were still zero when I took this screenshot.</figcaption>
 </figure>
 
-## Results
+## 802.1X results
 
 | Test | Option 1 | Option 2 |
 |---|---|---|
@@ -179,11 +183,118 @@ The contractor rejection in option 1 was expected, because I had only written a 
 
 I confirmed the SGT in the ISE live log for option 1. For option 2 the ISE rule assigns it, but I didn't check the value in the log. I couldn't check it on the switch in either case, because IOSvL2 doesn't support TrustSec (CTS).
 
+## Adding MAB for devices without 802.1X
+
+Printers and cameras usually can't log in with 802.1X, so the switch has to use their MAC address instead. This is MAC Authentication Bypass, or MAB. The request takes the same path through ISE to ClearPass. Only the identity changes, from a username to a MAC address.
+
+1. The switch sends the MAC address to ISE as the RADIUS username.
+2. ISE forwards the request to ClearPass, using the policy set and server sequence I already had.
+3. ClearPass looks up the MAC. A known printer gets `group=PRINTER`. An unknown MAC is rejected.
+4. ISE matches `group=PRINTER` and sends VLAN `PRINTER` to the switch.
+
+I don't have a printer in the lab, so the IOSvL2 client node plays that part.
+
+### Switch
+
+I added VLAN 40 and turned on `mab` next to 802.1X on the same port:
+
+```
+vlan 40
+ name PRINTER
+!
+interface GigabitEthernet1/0
+ switchport mode access
+ authentication event fail action next-method
+ authentication host-mode multi-auth
+ authentication order dot1x mab
+ authentication priority dot1x mab
+ authentication port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 10
+```
+
+With this order the switch tries 802.1X first and falls back to MAB, so PCs and printers can share one port configuration.
+
+### ClearPass
+
+**Endpoint.** I registered the client's MAC address, set its status to Known, and gave it the attribute Device Type = Printer.
+
+**Policy.** One rule: if the endpoint's Device Type equals Printer, send the profile below. The default is Deny Access.
+
+| Attribute | Value |
+|---|---|
+| Class | PRINTER |
+| Cisco-AVPair | `group=PRINTER` |
+
+**Service.** The type is MAC Authentication, with the method [MAC AUTH] and the Endpoints Repository as the source. The rule needs only two conditions:
+
+- **Client-Mac-Address equals the RADIUS username.** This is what marks a request as MAB. With 802.1X the username is a person's name.
+- **Src-IP-Address equals the ISE address.** The request came through the proxy.
+
+<figure>
+<a href="/images/clearpass-mab-service-rule.png"><img class="wide" src="/images/clearpass-mab-service-rule.png" alt="ClearPass MAB service rule with two conditions, Client-Mac-Address equals the RADIUS username and Src-IP-Address equals the ISE address"></a>
+<figcaption>The MAB service rule. I covered the real address with a label.</figcaption>
+</figure>
+
+The MAC Authentication template also adds conditions on NAS-Port-Type and Service-Type. I removed both, ran the tests again, and got the same results.
+
+**Service order matters.** ClearPass uses the first service that matches. My 802.1X service accepts anything that comes from ISE, so the MAB service has to sit above it.
+
+<figure>
+<a href="/images/clearpass-service-order.png"><img class="wide" src="/images/clearpass-service-order.png" alt="ClearPass service list with the MAB service in position 7 and the 802.1X service in position 8"></a>
+<figcaption>MAB at 7, 802.1X at 8.</figcaption>
+</figure>
+
+### ISE
+
+The policy set and the server sequence didn't change. I added one authorization rule and one profile:
+
+| If cisco-av-pair equals | Profile | VLAN sent |
+|---|---|---|
+| `group=PRINTER` | AUTHZ-PRINTER-VLANNAME | `PRINTER` |
+
+This profile sends the VLAN by name, not by number. The name has to match the VLAN name on the switch exactly.
+
+<figure>
+<a href="/images/ise-mab-rules.png"><img class="wide" src="/images/ise-mab-rules.png" alt="ISE authorization policy with rules CLASS-EMPLOYEE, CLASS-PRINTER and CLASS-CONTRACTOR"></a>
+<figcaption>CLASS-PRINTER next to the two user rules. The Default rule below them denies everything else.</figcaption>
+</figure>
+
+### MAB results
+
+| Test | ClearPass | Switch |
+|---|---|---|
+| Known MAC | Accepted by the MAB service | Authorized with mab, VLAN 40 |
+| Same MAC, set to Unknown | Rejected by the MAB service | mab stopped, port moved on to 802.1X |
+| `contractor` with 802.1X | Accepted by the 802.1X service | Authorized with dot1x, VLAN 30 |
+
+<figure>
+<a href="/images/clearpass-mab-tracker.png"><img class="wide" src="/images/clearpass-mab-tracker.png" alt="ClearPass Access Tracker with one accepted and one rejected MAB request, and two accepted 802.1X requests for contractor"></a>
+<figcaption>Access Tracker, newest first. Each request landed in the right service.</figcaption>
+</figure>
+
+<figure>
+<a href="/images/switch-mab-vlan-40.png"><img src="/images/switch-mab-vlan-40.png" alt="Switch output showing the client authorized by mab in VLAN 40, with its MAC address as the username"></a>
+<figcaption>Known MAC: the username is the MAC address, and the port is in VLAN 40.</figcaption>
+</figure>
+
+<figure>
+<a href="/images/switch-mab-rejected.png"><img src="/images/switch-mab-rejected.png" alt="Switch output showing mab stopped and dot1x successful for contractor in VLAN 30"></a>
+<figcaption>Unknown MAC: mab stopped, then contractor logged in with 802.1X and got VLAN 30.</figcaption>
+</figure>
+
+### Limits of the MAB test
+
+IOSvL2 didn't start MAB from ordinary traffic. To trigger it I switched the port to `mab dot1x` for the tests and let the client send EAPOL. I put the order back to `dot1x mab` afterwards. I haven't repeated this on a physical switch with a real printer.
+
+A MAC address is easy to copy, so MAB proves less than 802.1X. Give those devices their own VLAN and limit what it can reach.
+
 ## Problems I hit
 
 **ISE error 11118, Message-Authenticator missing.** ClearPass didn't include that attribute in its reply. I turned off "Message Authenticator Required" for the ClearPass server in ISE. That is a lab workaround: the check helps protect against forged RADIUS replies, such as the Blast-RADIUS attack, so keep it on in production and fix the sending side.
 
-**ClearPass rejected the request with no matching service.** This was the NAD-IP-Address issue above.
+**ClearPass rejected the request with no matching service.** My first rule looked for the ISE address in NAD-IP-Address. Matching on Src-IP-Address fixed it.
 
 **An employee showed up as a contractor.** I had sent `0005-00` instead of `0004-00`.
 
@@ -192,6 +303,15 @@ I confirmed the SGT in the ISE live log for option 1. For option 2 the ISE rule 
 **"No sessions match" after clearing the session.** The supplicant had stopped sending EAPOL. Shutting and reopening its port started a new authentication.
 
 **ISE showed the identity as "USERNAME".** ISE hides the username on failed attempts. The real reason was in ClearPass Access Tracker.
+
+## Where to look when it fails
+
+Two logs tell you how far a request got: ISE Live Logs and ClearPass Access Tracker.
+
+- **Nothing in ISE:** the problem is between the switch and ISE. Check the network device entry and the shared secret.
+- **In ISE, but not in Access Tracker:** the problem is between ISE and ClearPass. The ISE log details show whether the request was forwarded and whether a reply came back. ClearPass Event Viewer shows requests from unknown devices.
+- **Rejected in Access Tracker:** check which service it matched, then the endpoint status.
+- **Accepted in both, but the wrong VLAN:** compare the VLAN name in the ISE profile with the one on the switch.
 
 ## Which one I would pick
 
